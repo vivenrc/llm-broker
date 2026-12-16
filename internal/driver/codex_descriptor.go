@@ -1,0 +1,82 @@
+package driver
+
+import (
+	"encoding/json"
+	"sync/atomic"
+
+	"github.com/yansircc/llm-broker/internal/domain"
+)
+
+// CodexConfig holds the configuration needed by the Codex driver.
+type CodexConfig struct {
+	APIURL string
+	Pauses ErrorPauses
+}
+
+// CodexDriver implements Driver for Codex (OpenAI).
+type CodexDriver struct {
+	cfg CodexConfig
+
+	// lastGoodModel is the most recent standard-family model that a real relay
+	// request succeeded with, observed live in Interpret. Probe prefers it so
+	// health checks track whatever model clients currently use, instead of a
+	// hardcoded name that silently 400s once the provider drops it. Shared
+	// across all accounts (the driver is a singleton); empty until the first
+	// success after startup, where probeModel uses the default probe model.
+	lastGoodModel atomic.Pointer[string]
+}
+
+func NewCodexDriver(cfg CodexConfig) *CodexDriver {
+	return &CodexDriver{cfg: cfg}
+}
+
+// probeModel returns the model to use for health-check probes: the live
+// observed model if known, else the supported Sol default.
+func (d *CodexDriver) probeModel() string {
+	if m := d.lastGoodModel.Load(); m != nil && *m != "" {
+		return *m
+	}
+	return "gpt-6.2-sol"
+}
+
+// noteGoodModel records a model that a real relay request succeeded with,
+// limited to the standard family so probes always elicit full rate-limit
+// headers (spark-family models can route differently).
+func (d *CodexDriver) noteGoodModel(model string) {
+	if model == "" || codexModelFamily(model) != "" {
+		return
+	}
+	d.lastGoodModel.Store(&model)
+}
+
+func (d *CodexDriver) Provider() domain.Provider { return domain.ProviderCodex }
+
+func (d *CodexDriver) BucketKey(acct *domain.Account) string {
+	if acct == nil {
+		return ""
+	}
+	if acct.Subject != "" {
+		return string(domain.ProviderCodex) + ":" + acct.Subject
+	}
+	return string(domain.ProviderCodex) + ":" + acct.ID
+}
+
+func (d *CodexDriver) Info() ProviderInfo {
+	return ProviderInfo{
+		Label:               "Codex",
+		RelayPaths:          []string{"/openai/responses", "/openai/v1/responses"},
+		ChatCompletionsPath: "/openai/v1/chat/completions",
+		OAuthStateRequired:  false,
+		CallbackPlaceholder: "http://localhost:1455/auth/callback?code=...",
+		CallbackHint:        "account metadata is extracted from the id_token.",
+		ProbeLabel:          "codex",
+	}
+}
+
+func (d *CodexDriver) Models() []Model {
+	return codexSupportedModels()
+}
+
+func (d *CodexDriver) MergeState(current, observation json.RawMessage) json.RawMessage {
+	return observation
+}

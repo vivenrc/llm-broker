@@ -1,0 +1,43 @@
+# Binary (root only)
+/relay
+/llm-broker
+
+# Local SQLite data and request logs
+/llm-broker.db
+/llm-broker.db-journal
+/llm-broker.db-shm
+/llm-broker.db-wal
+/request-log-blobs/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# SvelteKit build cache
+web/.svelte-kit/
+
+# Embedded frontend dist (built by CI/deploy)
+internal/ui/dist/
+
+# Claude Code
+.claude/HANDOFF.md
+.claude/worktrees/
+.claude/settings.json
+
+# Environment
+.env
+.env.*
+
+# Misc
+web/node_modules
+
+
+sub2api/
+.playwright-mcp/
+docs/decision-audits/
